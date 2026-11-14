@@ -1,0 +1,1436 @@
+# frozen_string_literal: true
+
+module Stripe
+  class UnhandledNotificationDetails
+    attr_reader :is_known_event_type
+
+    def initialize(is_known_event_type)
+      @is_known_event_type = is_known_event_type
+    end
+  end
+
+  # Shared internal registration and dispatch machinery for the two user-facing event handlers.
+  class StripeEventNotificationHandlerBase
+    def initialize(client, &fallback_callback)
+      raise ArgumentError, "You must pass a block to act as a fallback" if fallback_callback.nil?
+
+      @client = client
+      @fallback_callback = fallback_callback
+
+      @registered_handlers = {}
+      @has_handled_events = false
+      @pre_handle_callback = nil
+    end
+
+    def registered_event_types
+      @registered_handlers.keys.sort
+    end
+
+    # Registers a function that will be run before any event-specific callbacks. A useful
+    # place to store event-agnostic logic, such as logging or checking for
+    # [duplicate event deliveries](https://docs.stripe.com/webhooks#handle-duplicate-events).
+    #
+    # Returning `true` causes handling to continue as normal; returning `false` returns from
+    # `.handle()` immediately, so neither the registered callback nor the fallback callback
+    # are called.
+    def pre_handle(&hook)
+      assert_callback_given(hook)
+      assert_hasnt_handled_events
+
+      raise ArgumentError, "A pre_handle callback is already registered" if @pre_handle_callback
+
+      @pre_handle_callback = hook
+    end
+
+    # callbacks are expected to be registered once on startup, so registering anything
+    # after handling has begun indicates a bug
+    private def assert_hasnt_handled_events
+      return unless @has_handled_events
+
+      raise "Cannot register new callbacks after an event has been handled. This is indicative of a bug."
+    end
+
+    # every registration path funnels its block through here so the error stays
+    # consistent across all of them
+    private def assert_callback_given(callback)
+      raise ArgumentError, "Block required to register a callback" if callback.nil?
+    end
+
+    private def register(event_type, &handler)
+      # checked before assert_can_register so a missing block reports as such even
+      # once handling has started
+      assert_callback_given(handler)
+      assert_hasnt_handled_events
+      if @registered_handlers.key?(event_type)
+        raise ArgumentError, "Callback for event type \"#{event_type}\" is already registered"
+      end
+
+      @registered_handlers[event_type] = handler
+    end
+
+    private def dispatch(notif)
+      event_client = @client.with_stripe_context(notif.context)
+
+      return if @pre_handle_callback && !@pre_handle_callback.call(notif, event_client)
+
+      handler = @registered_handlers[notif.type]
+      if handler
+        handler.call(notif, event_client)
+      else
+        @fallback_callback.call(notif, event_client,
+                                UnhandledNotificationDetails.new(!notif.is_a?(Stripe::Events::UnknownEventNotification)))
+      end
+    end
+
+    # event-handler-methods: The beginning of the section generated from our OpenAPI spec
+    def on_v1_account_application_authorized(&callback)
+      register("v1.account.application.authorized", &callback)
+    end
+
+    def on_v1_account_application_deauthorized(&callback)
+      register("v1.account.application.deauthorized", &callback)
+    end
+
+    def on_v1_account_external_account_created(&callback)
+      register("v1.account.external_account.created", &callback)
+    end
+
+    def on_v1_account_external_account_deleted(&callback)
+      register("v1.account.external_account.deleted", &callback)
+    end
+
+    def on_v1_account_external_account_updated(&callback)
+      register("v1.account.external_account.updated", &callback)
+    end
+
+    def on_v1_account_updated(&callback)
+      register("v1.account.updated", &callback)
+    end
+
+    def on_v1_application_fee_created(&callback)
+      register("v1.application_fee.created", &callback)
+    end
+
+    def on_v1_application_fee_refund_updated(&callback)
+      register("v1.application_fee.refund.updated", &callback)
+    end
+
+    def on_v1_application_fee_refunded(&callback)
+      register("v1.application_fee.refunded", &callback)
+    end
+
+    def on_v1_balance_available(&callback)
+      register("v1.balance.available", &callback)
+    end
+
+    def on_v1_balance_settings_updated(&callback)
+      register("v1.balance_settings.updated", &callback)
+    end
+
+    def on_v1_billing_alert_triggered(&callback)
+      register("v1.billing.alert.triggered", &callback)
+    end
+
+    def on_v1_billing_credit_balance_transaction_created(&callback)
+      register("v1.billing.credit_balance_transaction.created", &callback)
+    end
+
+    def on_v1_billing_credit_grant_created(&callback)
+      register("v1.billing.credit_grant.created", &callback)
+    end
+
+    def on_v1_billing_credit_grant_updated(&callback)
+      register("v1.billing.credit_grant.updated", &callback)
+    end
+
+    def on_v1_billing_meter_created(&callback)
+      register("v1.billing.meter.created", &callback)
+    end
+
+    def on_v1_billing_meter_deactivated(&callback)
+      register("v1.billing.meter.deactivated", &callback)
+    end
+
+    def on_v1_billing_meter_error_report_triggered(&callback)
+      register("v1.billing.meter.error_report_triggered", &callback)
+    end
+
+    def on_v1_billing_meter_no_meter_found(&callback)
+      register("v1.billing.meter.no_meter_found", &callback)
+    end
+
+    def on_v1_billing_meter_reactivated(&callback)
+      register("v1.billing.meter.reactivated", &callback)
+    end
+
+    def on_v1_billing_meter_updated(&callback)
+      register("v1.billing.meter.updated", &callback)
+    end
+
+    def on_v1_billing_portal_configuration_created(&callback)
+      register("v1.billing_portal.configuration.created", &callback)
+    end
+
+    def on_v1_billing_portal_configuration_updated(&callback)
+      register("v1.billing_portal.configuration.updated", &callback)
+    end
+
+    def on_v1_billing_portal_session_created(&callback)
+      register("v1.billing_portal.session.created", &callback)
+    end
+
+    def on_v1_capability_updated(&callback)
+      register("v1.capability.updated", &callback)
+    end
+
+    def on_v1_cash_balance_funds_available(&callback)
+      register("v1.cash_balance.funds_available", &callback)
+    end
+
+    def on_v1_charge_captured(&callback)
+      register("v1.charge.captured", &callback)
+    end
+
+    def on_v1_charge_dispute_closed(&callback)
+      register("v1.charge.dispute.closed", &callback)
+    end
+
+    def on_v1_charge_dispute_created(&callback)
+      register("v1.charge.dispute.created", &callback)
+    end
+
+    def on_v1_charge_dispute_funds_reinstated(&callback)
+      register("v1.charge.dispute.funds_reinstated", &callback)
+    end
+
+    def on_v1_charge_dispute_funds_withdrawn(&callback)
+      register("v1.charge.dispute.funds_withdrawn", &callback)
+    end
+
+    def on_v1_charge_dispute_updated(&callback)
+      register("v1.charge.dispute.updated", &callback)
+    end
+
+    def on_v1_charge_expired(&callback)
+      register("v1.charge.expired", &callback)
+    end
+
+    def on_v1_charge_failed(&callback)
+      register("v1.charge.failed", &callback)
+    end
+
+    def on_v1_charge_pending(&callback)
+      register("v1.charge.pending", &callback)
+    end
+
+    def on_v1_charge_refund_updated(&callback)
+      register("v1.charge.refund.updated", &callback)
+    end
+
+    def on_v1_charge_refunded(&callback)
+      register("v1.charge.refunded", &callback)
+    end
+
+    def on_v1_charge_succeeded(&callback)
+      register("v1.charge.succeeded", &callback)
+    end
+
+    def on_v1_charge_updated(&callback)
+      register("v1.charge.updated", &callback)
+    end
+
+    def on_v1_checkout_session_async_payment_failed(&callback)
+      register("v1.checkout.session.async_payment_failed", &callback)
+    end
+
+    def on_v1_checkout_session_async_payment_succeeded(&callback)
+      register("v1.checkout.session.async_payment_succeeded", &callback)
+    end
+
+    def on_v1_checkout_session_completed(&callback)
+      register("v1.checkout.session.completed", &callback)
+    end
+
+    def on_v1_checkout_session_expired(&callback)
+      register("v1.checkout.session.expired", &callback)
+    end
+
+    def on_v1_climate_order_canceled(&callback)
+      register("v1.climate.order.canceled", &callback)
+    end
+
+    def on_v1_climate_order_created(&callback)
+      register("v1.climate.order.created", &callback)
+    end
+
+    def on_v1_climate_order_delayed(&callback)
+      register("v1.climate.order.delayed", &callback)
+    end
+
+    def on_v1_climate_order_delivered(&callback)
+      register("v1.climate.order.delivered", &callback)
+    end
+
+    def on_v1_climate_order_product_substituted(&callback)
+      register("v1.climate.order.product_substituted", &callback)
+    end
+
+    def on_v1_climate_product_created(&callback)
+      register("v1.climate.product.created", &callback)
+    end
+
+    def on_v1_climate_product_pricing_updated(&callback)
+      register("v1.climate.product.pricing_updated", &callback)
+    end
+
+    def on_v1_coupon_created(&callback)
+      register("v1.coupon.created", &callback)
+    end
+
+    def on_v1_coupon_deleted(&callback)
+      register("v1.coupon.deleted", &callback)
+    end
+
+    def on_v1_coupon_updated(&callback)
+      register("v1.coupon.updated", &callback)
+    end
+
+    def on_v1_credit_note_created(&callback)
+      register("v1.credit_note.created", &callback)
+    end
+
+    def on_v1_credit_note_updated(&callback)
+      register("v1.credit_note.updated", &callback)
+    end
+
+    def on_v1_credit_note_voided(&callback)
+      register("v1.credit_note.voided", &callback)
+    end
+
+    def on_v1_customer_created(&callback)
+      register("v1.customer.created", &callback)
+    end
+
+    def on_v1_customer_deleted(&callback)
+      register("v1.customer.deleted", &callback)
+    end
+
+    def on_v1_customer_discount_created(&callback)
+      register("v1.customer.discount.created", &callback)
+    end
+
+    def on_v1_customer_discount_deleted(&callback)
+      register("v1.customer.discount.deleted", &callback)
+    end
+
+    def on_v1_customer_discount_source_changed(&callback)
+      register("v1.customer.discount.source_changed", &callback)
+    end
+
+    def on_v1_customer_discount_updated(&callback)
+      register("v1.customer.discount.updated", &callback)
+    end
+
+    def on_v1_customer_subscription_active(&callback)
+      register("v1.customer.subscription.active", &callback)
+    end
+
+    def on_v1_customer_subscription_cancel_at_changed(&callback)
+      register("v1.customer.subscription.cancel_at_changed", &callback)
+    end
+
+    def on_v1_customer_subscription_created(&callback)
+      register("v1.customer.subscription.created", &callback)
+    end
+
+    def on_v1_customer_subscription_default_payment_method_changed(&callback)
+      register("v1.customer.subscription.default_payment_method_changed", &callback)
+    end
+
+    def on_v1_customer_subscription_deleted(&callback)
+      register("v1.customer.subscription.deleted", &callback)
+    end
+
+    def on_v1_customer_subscription_incomplete(&callback)
+      register("v1.customer.subscription.incomplete", &callback)
+    end
+
+    def on_v1_customer_subscription_incomplete_expired(&callback)
+      register("v1.customer.subscription.incomplete_expired", &callback)
+    end
+
+    def on_v1_customer_subscription_item_added(&callback)
+      register("v1.customer.subscription.item_added", &callback)
+    end
+
+    def on_v1_customer_subscription_item_price_changed(&callback)
+      register("v1.customer.subscription.item_price_changed", &callback)
+    end
+
+    def on_v1_customer_subscription_item_quantity_changed(&callback)
+      register("v1.customer.subscription.item_quantity_changed", &callback)
+    end
+
+    def on_v1_customer_subscription_item_removed(&callback)
+      register("v1.customer.subscription.item_removed", &callback)
+    end
+
+    def on_v1_customer_subscription_item_tax_rates_changed(&callback)
+      register("v1.customer.subscription.item_tax_rates_changed", &callback)
+    end
+
+    def on_v1_customer_subscription_past_due(&callback)
+      register("v1.customer.subscription.past_due", &callback)
+    end
+
+    def on_v1_customer_subscription_paused(&callback)
+      register("v1.customer.subscription.paused", &callback)
+    end
+
+    def on_v1_customer_subscription_pending_update_applied(&callback)
+      register("v1.customer.subscription.pending_update_applied", &callback)
+    end
+
+    def on_v1_customer_subscription_pending_update_expired(&callback)
+      register("v1.customer.subscription.pending_update_expired", &callback)
+    end
+
+    def on_v1_customer_subscription_resumed(&callback)
+      register("v1.customer.subscription.resumed", &callback)
+    end
+
+    def on_v1_customer_subscription_trial_will_end(&callback)
+      register("v1.customer.subscription.trial_will_end", &callback)
+    end
+
+    def on_v1_customer_subscription_trialing(&callback)
+      register("v1.customer.subscription.trialing", &callback)
+    end
+
+    def on_v1_customer_subscription_unpaid(&callback)
+      register("v1.customer.subscription.unpaid", &callback)
+    end
+
+    def on_v1_customer_subscription_updated(&callback)
+      register("v1.customer.subscription.updated", &callback)
+    end
+
+    def on_v1_customer_tax_id_created(&callback)
+      register("v1.customer.tax_id.created", &callback)
+    end
+
+    def on_v1_customer_tax_id_deleted(&callback)
+      register("v1.customer.tax_id.deleted", &callback)
+    end
+
+    def on_v1_customer_tax_id_updated(&callback)
+      register("v1.customer.tax_id.updated", &callback)
+    end
+
+    def on_v1_customer_updated(&callback)
+      register("v1.customer.updated", &callback)
+    end
+
+    def on_v1_customer_cash_balance_transaction_created(&callback)
+      register("v1.customer_cash_balance_transaction.created", &callback)
+    end
+
+    def on_v1_entitlements_active_entitlement_summary_entitlement_added(&callback)
+      register("v1.entitlements.active_entitlement_summary.entitlement_added", &callback)
+    end
+
+    def on_v1_entitlements_active_entitlement_summary_entitlement_removed(&callback)
+      register("v1.entitlements.active_entitlement_summary.entitlement_removed", &callback)
+    end
+
+    def on_v1_entitlements_active_entitlement_summary_updated(&callback)
+      register("v1.entitlements.active_entitlement_summary.updated", &callback)
+    end
+
+    def on_v1_file_created(&callback)
+      register("v1.file.created", &callback)
+    end
+
+    def on_v1_financial_connections_account_account_numbers_updated(&callback)
+      register("v1.financial_connections.account.account_numbers_updated", &callback)
+    end
+
+    def on_v1_financial_connections_account_balance_refresh_failed(&callback)
+      register("v1.financial_connections.account.balance_refresh_failed", &callback)
+    end
+
+    def on_v1_financial_connections_account_balance_refresh_succeeded(&callback)
+      register("v1.financial_connections.account.balance_refresh_succeeded", &callback)
+    end
+
+    def on_v1_financial_connections_account_created(&callback)
+      register("v1.financial_connections.account.created", &callback)
+    end
+
+    def on_v1_financial_connections_account_deactivated(&callback)
+      register("v1.financial_connections.account.deactivated", &callback)
+    end
+
+    def on_v1_financial_connections_account_disconnected(&callback)
+      register("v1.financial_connections.account.disconnected", &callback)
+    end
+
+    def on_v1_financial_connections_account_expected_deactivation_date_updated(&callback)
+      register("v1.financial_connections.account.expected_deactivation_date_updated", &callback)
+    end
+
+    def on_v1_financial_connections_account_inferred_balances_refresh_failed(&callback)
+      register("v1.financial_connections.account.inferred_balances_refresh_failed", &callback)
+    end
+
+    def on_v1_financial_connections_account_inferred_balances_refresh_succeeded(&callback)
+      register("v1.financial_connections.account.inferred_balances_refresh_succeeded", &callback)
+    end
+
+    def on_v1_financial_connections_account_ownership_refresh_failed(&callback)
+      register("v1.financial_connections.account.ownership_refresh_failed", &callback)
+    end
+
+    def on_v1_financial_connections_account_ownership_refresh_succeeded(&callback)
+      register("v1.financial_connections.account.ownership_refresh_succeeded", &callback)
+    end
+
+    def on_v1_financial_connections_account_reactivated(&callback)
+      register("v1.financial_connections.account.reactivated", &callback)
+    end
+
+    def on_v1_financial_connections_account_refreshed_balance(&callback)
+      register("v1.financial_connections.account.refreshed_balance", &callback)
+    end
+
+    def on_v1_financial_connections_account_refreshed_ownership(&callback)
+      register("v1.financial_connections.account.refreshed_ownership", &callback)
+    end
+
+    def on_v1_financial_connections_account_refreshed_transactions(&callback)
+      register("v1.financial_connections.account.refreshed_transactions", &callback)
+    end
+
+    def on_v1_financial_connections_account_risk_intelligence_refresh_failed(&callback)
+      register("v1.financial_connections.account.risk_intelligence_refresh_failed", &callback)
+    end
+
+    def on_v1_financial_connections_account_risk_intelligence_refresh_succeeded(&callback)
+      register("v1.financial_connections.account.risk_intelligence_refresh_succeeded", &callback)
+    end
+
+    def on_v1_financial_connections_account_supported_payment_method_types_updated(&callback)
+      register("v1.financial_connections.account.supported_payment_method_types_updated", &callback)
+    end
+
+    def on_v1_financial_connections_account_transactions_refresh_failed(&callback)
+      register("v1.financial_connections.account.transactions_refresh_failed", &callback)
+    end
+
+    def on_v1_financial_connections_account_transactions_refresh_succeeded(&callback)
+      register("v1.financial_connections.account.transactions_refresh_succeeded", &callback)
+    end
+
+    def on_v1_financial_connections_account_upcoming_account_number_expiry(&callback)
+      register("v1.financial_connections.account.upcoming_account_number_expiry", &callback)
+    end
+
+    def on_v1_financial_connections_account_upcoming_deactivation(&callback)
+      register("v1.financial_connections.account.upcoming_deactivation", &callback)
+    end
+
+    def on_v1_identity_verification_session_canceled(&callback)
+      register("v1.identity.verification_session.canceled", &callback)
+    end
+
+    def on_v1_identity_verification_session_created(&callback)
+      register("v1.identity.verification_session.created", &callback)
+    end
+
+    def on_v1_identity_verification_session_processing(&callback)
+      register("v1.identity.verification_session.processing", &callback)
+    end
+
+    def on_v1_identity_verification_session_redacted(&callback)
+      register("v1.identity.verification_session.redacted", &callback)
+    end
+
+    def on_v1_identity_verification_session_requires_input(&callback)
+      register("v1.identity.verification_session.requires_input", &callback)
+    end
+
+    def on_v1_identity_verification_session_verified(&callback)
+      register("v1.identity.verification_session.verified", &callback)
+    end
+
+    def on_v1_invoice_created(&callback)
+      register("v1.invoice.created", &callback)
+    end
+
+    def on_v1_invoice_deleted(&callback)
+      register("v1.invoice.deleted", &callback)
+    end
+
+    def on_v1_invoice_discount_added(&callback)
+      register("v1.invoice.discount_added", &callback)
+    end
+
+    def on_v1_invoice_discount_removed(&callback)
+      register("v1.invoice.discount_removed", &callback)
+    end
+
+    def on_v1_invoice_finalization_failed(&callback)
+      register("v1.invoice.finalization_failed", &callback)
+    end
+
+    def on_v1_invoice_finalized(&callback)
+      register("v1.invoice.finalized", &callback)
+    end
+
+    def on_v1_invoice_line_item_added(&callback)
+      register("v1.invoice.line_item_added", &callback)
+    end
+
+    def on_v1_invoice_line_item_pricing_changed(&callback)
+      register("v1.invoice.line_item_pricing_changed", &callback)
+    end
+
+    def on_v1_invoice_line_item_quantity_changed(&callback)
+      register("v1.invoice.line_item_quantity_changed", &callback)
+    end
+
+    def on_v1_invoice_line_item_removed(&callback)
+      register("v1.invoice.line_item_removed", &callback)
+    end
+
+    def on_v1_invoice_marked_uncollectible(&callback)
+      register("v1.invoice.marked_uncollectible", &callback)
+    end
+
+    def on_v1_invoice_overdue(&callback)
+      register("v1.invoice.overdue", &callback)
+    end
+
+    def on_v1_invoice_overpaid(&callback)
+      register("v1.invoice.overpaid", &callback)
+    end
+
+    def on_v1_invoice_paid(&callback)
+      register("v1.invoice.paid", &callback)
+    end
+
+    def on_v1_invoice_payment_action_required(&callback)
+      register("v1.invoice.payment_action_required", &callback)
+    end
+
+    def on_v1_invoice_payment_attempt_required(&callback)
+      register("v1.invoice.payment_attempt_required", &callback)
+    end
+
+    def on_v1_invoice_payment_failed(&callback)
+      register("v1.invoice.payment_failed", &callback)
+    end
+
+    def on_v1_invoice_payment_succeeded(&callback)
+      register("v1.invoice.payment_succeeded", &callback)
+    end
+
+    def on_v1_invoice_sent(&callback)
+      register("v1.invoice.sent", &callback)
+    end
+
+    def on_v1_invoice_upcoming(&callback)
+      register("v1.invoice.upcoming", &callback)
+    end
+
+    def on_v1_invoice_updated(&callback)
+      register("v1.invoice.updated", &callback)
+    end
+
+    def on_v1_invoice_voided(&callback)
+      register("v1.invoice.voided", &callback)
+    end
+
+    def on_v1_invoice_will_be_due(&callback)
+      register("v1.invoice.will_be_due", &callback)
+    end
+
+    def on_v1_invoice_payment_canceled(&callback)
+      register("v1.invoice_payment.canceled", &callback)
+    end
+
+    def on_v1_invoice_payment_open(&callback)
+      register("v1.invoice_payment.open", &callback)
+    end
+
+    def on_v1_invoice_payment_paid(&callback)
+      register("v1.invoice_payment.paid", &callback)
+    end
+
+    def on_v1_invoiceitem_amount_changed(&callback)
+      register("v1.invoiceitem.amount_changed", &callback)
+    end
+
+    def on_v1_invoiceitem_created(&callback)
+      register("v1.invoiceitem.created", &callback)
+    end
+
+    def on_v1_invoiceitem_deleted(&callback)
+      register("v1.invoiceitem.deleted", &callback)
+    end
+
+    def on_v1_invoiceitem_discount_added(&callback)
+      register("v1.invoiceitem.discount_added", &callback)
+    end
+
+    def on_v1_invoiceitem_discount_removed(&callback)
+      register("v1.invoiceitem.discount_removed", &callback)
+    end
+
+    def on_v1_issuing_authorization_created(&callback)
+      register("v1.issuing_authorization.created", &callback)
+    end
+
+    def on_v1_issuing_authorization_request(&callback)
+      register("v1.issuing_authorization.request", &callback)
+    end
+
+    def on_v1_issuing_authorization_updated(&callback)
+      register("v1.issuing_authorization.updated", &callback)
+    end
+
+    def on_v1_issuing_card_created(&callback)
+      register("v1.issuing_card.created", &callback)
+    end
+
+    def on_v1_issuing_card_updated(&callback)
+      register("v1.issuing_card.updated", &callback)
+    end
+
+    def on_v1_issuing_cardholder_created(&callback)
+      register("v1.issuing_cardholder.created", &callback)
+    end
+
+    def on_v1_issuing_cardholder_updated(&callback)
+      register("v1.issuing_cardholder.updated", &callback)
+    end
+
+    def on_v1_issuing_dispute_closed(&callback)
+      register("v1.issuing_dispute.closed", &callback)
+    end
+
+    def on_v1_issuing_dispute_created(&callback)
+      register("v1.issuing_dispute.created", &callback)
+    end
+
+    def on_v1_issuing_dispute_funds_reinstated(&callback)
+      register("v1.issuing_dispute.funds_reinstated", &callback)
+    end
+
+    def on_v1_issuing_dispute_funds_rescinded(&callback)
+      register("v1.issuing_dispute.funds_rescinded", &callback)
+    end
+
+    def on_v1_issuing_dispute_submitted(&callback)
+      register("v1.issuing_dispute.submitted", &callback)
+    end
+
+    def on_v1_issuing_dispute_updated(&callback)
+      register("v1.issuing_dispute.updated", &callback)
+    end
+
+    def on_v1_issuing_personalization_design_activated(&callback)
+      register("v1.issuing_personalization_design.activated", &callback)
+    end
+
+    def on_v1_issuing_personalization_design_deactivated(&callback)
+      register("v1.issuing_personalization_design.deactivated", &callback)
+    end
+
+    def on_v1_issuing_personalization_design_rejected(&callback)
+      register("v1.issuing_personalization_design.rejected", &callback)
+    end
+
+    def on_v1_issuing_personalization_design_updated(&callback)
+      register("v1.issuing_personalization_design.updated", &callback)
+    end
+
+    def on_v1_issuing_token_created(&callback)
+      register("v1.issuing_token.created", &callback)
+    end
+
+    def on_v1_issuing_token_updated(&callback)
+      register("v1.issuing_token.updated", &callback)
+    end
+
+    def on_v1_issuing_transaction_created(&callback)
+      register("v1.issuing_transaction.created", &callback)
+    end
+
+    def on_v1_issuing_transaction_purchase_details_receipt_updated(&callback)
+      register("v1.issuing_transaction.purchase_details_receipt_updated", &callback)
+    end
+
+    def on_v1_issuing_transaction_updated(&callback)
+      register("v1.issuing_transaction.updated", &callback)
+    end
+
+    def on_v1_mandate_updated(&callback)
+      register("v1.mandate.updated", &callback)
+    end
+
+    def on_v1_payment_intent_amount_capturable_updated(&callback)
+      register("v1.payment_intent.amount_capturable_updated", &callback)
+    end
+
+    def on_v1_payment_intent_canceled(&callback)
+      register("v1.payment_intent.canceled", &callback)
+    end
+
+    def on_v1_payment_intent_created(&callback)
+      register("v1.payment_intent.created", &callback)
+    end
+
+    def on_v1_payment_intent_partially_funded(&callback)
+      register("v1.payment_intent.partially_funded", &callback)
+    end
+
+    def on_v1_payment_intent_payment_failed(&callback)
+      register("v1.payment_intent.payment_failed", &callback)
+    end
+
+    def on_v1_payment_intent_processing(&callback)
+      register("v1.payment_intent.processing", &callback)
+    end
+
+    def on_v1_payment_intent_requires_action(&callback)
+      register("v1.payment_intent.requires_action", &callback)
+    end
+
+    def on_v1_payment_intent_succeeded(&callback)
+      register("v1.payment_intent.succeeded", &callback)
+    end
+
+    def on_v1_payment_link_created(&callback)
+      register("v1.payment_link.created", &callback)
+    end
+
+    def on_v1_payment_link_updated(&callback)
+      register("v1.payment_link.updated", &callback)
+    end
+
+    def on_v1_payment_method_attached(&callback)
+      register("v1.payment_method.attached", &callback)
+    end
+
+    def on_v1_payment_method_automatically_updated(&callback)
+      register("v1.payment_method.automatically_updated", &callback)
+    end
+
+    def on_v1_payment_method_detached(&callback)
+      register("v1.payment_method.detached", &callback)
+    end
+
+    def on_v1_payment_method_updated(&callback)
+      register("v1.payment_method.updated", &callback)
+    end
+
+    def on_v1_payout_canceled(&callback)
+      register("v1.payout.canceled", &callback)
+    end
+
+    def on_v1_payout_created(&callback)
+      register("v1.payout.created", &callback)
+    end
+
+    def on_v1_payout_failed(&callback)
+      register("v1.payout.failed", &callback)
+    end
+
+    def on_v1_payout_paid(&callback)
+      register("v1.payout.paid", &callback)
+    end
+
+    def on_v1_payout_reconciliation_completed(&callback)
+      register("v1.payout.reconciliation_completed", &callback)
+    end
+
+    def on_v1_payout_updated(&callback)
+      register("v1.payout.updated", &callback)
+    end
+
+    def on_v1_person_created(&callback)
+      register("v1.person.created", &callback)
+    end
+
+    def on_v1_person_deleted(&callback)
+      register("v1.person.deleted", &callback)
+    end
+
+    def on_v1_person_updated(&callback)
+      register("v1.person.updated", &callback)
+    end
+
+    def on_v1_plan_created(&callback)
+      register("v1.plan.created", &callback)
+    end
+
+    def on_v1_plan_deleted(&callback)
+      register("v1.plan.deleted", &callback)
+    end
+
+    def on_v1_plan_updated(&callback)
+      register("v1.plan.updated", &callback)
+    end
+
+    def on_v1_price_activated(&callback)
+      register("v1.price.activated", &callback)
+    end
+
+    def on_v1_price_created(&callback)
+      register("v1.price.created", &callback)
+    end
+
+    def on_v1_price_deactivated(&callback)
+      register("v1.price.deactivated", &callback)
+    end
+
+    def on_v1_price_deleted(&callback)
+      register("v1.price.deleted", &callback)
+    end
+
+    def on_v1_price_lookup_key_changed(&callback)
+      register("v1.price.lookup_key_changed", &callback)
+    end
+
+    def on_v1_price_tax_behavior_changed(&callback)
+      register("v1.price.tax_behavior_changed", &callback)
+    end
+
+    def on_v1_price_updated(&callback)
+      register("v1.price.updated", &callback)
+    end
+
+    def on_v1_product_activated(&callback)
+      register("v1.product.activated", &callback)
+    end
+
+    def on_v1_product_created(&callback)
+      register("v1.product.created", &callback)
+    end
+
+    def on_v1_product_deactivated(&callback)
+      register("v1.product.deactivated", &callback)
+    end
+
+    def on_v1_product_default_price_changed(&callback)
+      register("v1.product.default_price_changed", &callback)
+    end
+
+    def on_v1_product_deleted(&callback)
+      register("v1.product.deleted", &callback)
+    end
+
+    def on_v1_product_tax_code_changed(&callback)
+      register("v1.product.tax_code_changed", &callback)
+    end
+
+    def on_v1_product_updated(&callback)
+      register("v1.product.updated", &callback)
+    end
+
+    def on_v1_promotion_code_created(&callback)
+      register("v1.promotion_code.created", &callback)
+    end
+
+    def on_v1_promotion_code_fully_redeemed(&callback)
+      register("v1.promotion_code.fully_redeemed", &callback)
+    end
+
+    def on_v1_promotion_code_updated(&callback)
+      register("v1.promotion_code.updated", &callback)
+    end
+
+    def on_v1_quote_accepted(&callback)
+      register("v1.quote.accepted", &callback)
+    end
+
+    def on_v1_quote_canceled(&callback)
+      register("v1.quote.canceled", &callback)
+    end
+
+    def on_v1_quote_created(&callback)
+      register("v1.quote.created", &callback)
+    end
+
+    def on_v1_quote_finalized(&callback)
+      register("v1.quote.finalized", &callback)
+    end
+
+    def on_v1_radar_early_fraud_warning_created(&callback)
+      register("v1.radar.early_fraud_warning.created", &callback)
+    end
+
+    def on_v1_radar_early_fraud_warning_updated(&callback)
+      register("v1.radar.early_fraud_warning.updated", &callback)
+    end
+
+    def on_v1_refund_created(&callback)
+      register("v1.refund.created", &callback)
+    end
+
+    def on_v1_refund_failed(&callback)
+      register("v1.refund.failed", &callback)
+    end
+
+    def on_v1_refund_updated(&callback)
+      register("v1.refund.updated", &callback)
+    end
+
+    def on_v1_review_closed(&callback)
+      register("v1.review.closed", &callback)
+    end
+
+    def on_v1_review_opened(&callback)
+      register("v1.review.opened", &callback)
+    end
+
+    def on_v1_setup_intent_canceled(&callback)
+      register("v1.setup_intent.canceled", &callback)
+    end
+
+    def on_v1_setup_intent_created(&callback)
+      register("v1.setup_intent.created", &callback)
+    end
+
+    def on_v1_setup_intent_requires_action(&callback)
+      register("v1.setup_intent.requires_action", &callback)
+    end
+
+    def on_v1_setup_intent_setup_failed(&callback)
+      register("v1.setup_intent.setup_failed", &callback)
+    end
+
+    def on_v1_setup_intent_succeeded(&callback)
+      register("v1.setup_intent.succeeded", &callback)
+    end
+
+    def on_v1_sigma_scheduled_query_run_created(&callback)
+      register("v1.sigma.scheduled_query_run.created", &callback)
+    end
+
+    def on_v1_source_canceled(&callback)
+      register("v1.source.canceled", &callback)
+    end
+
+    def on_v1_source_chargeable(&callback)
+      register("v1.source.chargeable", &callback)
+    end
+
+    def on_v1_source_failed(&callback)
+      register("v1.source.failed", &callback)
+    end
+
+    def on_v1_source_refund_attributes_required(&callback)
+      register("v1.source.refund_attributes_required", &callback)
+    end
+
+    def on_v1_subscription_schedule_aborted(&callback)
+      register("v1.subscription_schedule.aborted", &callback)
+    end
+
+    def on_v1_subscription_schedule_canceled(&callback)
+      register("v1.subscription_schedule.canceled", &callback)
+    end
+
+    def on_v1_subscription_schedule_completed(&callback)
+      register("v1.subscription_schedule.completed", &callback)
+    end
+
+    def on_v1_subscription_schedule_created(&callback)
+      register("v1.subscription_schedule.created", &callback)
+    end
+
+    def on_v1_subscription_schedule_expiring(&callback)
+      register("v1.subscription_schedule.expiring", &callback)
+    end
+
+    def on_v1_subscription_schedule_phase_added(&callback)
+      register("v1.subscription_schedule.phase_added", &callback)
+    end
+
+    def on_v1_subscription_schedule_phase_default_tax_rates_changed(&callback)
+      register("v1.subscription_schedule.phase_default_tax_rates_changed", &callback)
+    end
+
+    def on_v1_subscription_schedule_phase_end_date_changed(&callback)
+      register("v1.subscription_schedule.phase_end_date_changed", &callback)
+    end
+
+    def on_v1_subscription_schedule_phase_removed(&callback)
+      register("v1.subscription_schedule.phase_removed", &callback)
+    end
+
+    def on_v1_subscription_schedule_phase_trial_end_changed(&callback)
+      register("v1.subscription_schedule.phase_trial_end_changed", &callback)
+    end
+
+    def on_v1_subscription_schedule_released(&callback)
+      register("v1.subscription_schedule.released", &callback)
+    end
+
+    def on_v1_subscription_schedule_updated(&callback)
+      register("v1.subscription_schedule.updated", &callback)
+    end
+
+    def on_v1_tax_settings_updated(&callback)
+      register("v1.tax.settings.updated", &callback)
+    end
+
+    def on_v1_tax_rate_created(&callback)
+      register("v1.tax_rate.created", &callback)
+    end
+
+    def on_v1_tax_rate_updated(&callback)
+      register("v1.tax_rate.updated", &callback)
+    end
+
+    def on_v1_terminal_reader_action_failed(&callback)
+      register("v1.terminal.reader.action_failed", &callback)
+    end
+
+    def on_v1_terminal_reader_action_succeeded(&callback)
+      register("v1.terminal.reader.action_succeeded", &callback)
+    end
+
+    def on_v1_terminal_reader_action_updated(&callback)
+      register("v1.terminal.reader.action_updated", &callback)
+    end
+
+    def on_v1_test_helpers_test_clock_advancing(&callback)
+      register("v1.test_helpers.test_clock.advancing", &callback)
+    end
+
+    def on_v1_test_helpers_test_clock_created(&callback)
+      register("v1.test_helpers.test_clock.created", &callback)
+    end
+
+    def on_v1_test_helpers_test_clock_deleted(&callback)
+      register("v1.test_helpers.test_clock.deleted", &callback)
+    end
+
+    def on_v1_test_helpers_test_clock_internal_failure(&callback)
+      register("v1.test_helpers.test_clock.internal_failure", &callback)
+    end
+
+    def on_v1_test_helpers_test_clock_ready(&callback)
+      register("v1.test_helpers.test_clock.ready", &callback)
+    end
+
+    def on_v1_topup_canceled(&callback)
+      register("v1.topup.canceled", &callback)
+    end
+
+    def on_v1_topup_created(&callback)
+      register("v1.topup.created", &callback)
+    end
+
+    def on_v1_topup_failed(&callback)
+      register("v1.topup.failed", &callback)
+    end
+
+    def on_v1_topup_reversed(&callback)
+      register("v1.topup.reversed", &callback)
+    end
+
+    def on_v1_topup_succeeded(&callback)
+      register("v1.topup.succeeded", &callback)
+    end
+
+    def on_v1_transfer_created(&callback)
+      register("v1.transfer.created", &callback)
+    end
+
+    def on_v1_transfer_reversed(&callback)
+      register("v1.transfer.reversed", &callback)
+    end
+
+    def on_v1_transfer_updated(&callback)
+      register("v1.transfer.updated", &callback)
+    end
+
+    def on_v2_commerce_product_catalog_imports_failed(&callback)
+      register("v2.commerce.product_catalog.imports.failed", &callback)
+    end
+
+    def on_v2_commerce_product_catalog_imports_processing(&callback)
+      register("v2.commerce.product_catalog.imports.processing", &callback)
+    end
+
+    def on_v2_commerce_product_catalog_imports_succeeded(&callback)
+      register("v2.commerce.product_catalog.imports.succeeded", &callback)
+    end
+
+    def on_v2_commerce_product_catalog_imports_succeeded_with_errors(&callback)
+      register("v2.commerce.product_catalog.imports.succeeded_with_errors", &callback)
+    end
+
+    def on_v2_core_account_closed(&callback)
+      register("v2.core.account.closed", &callback)
+    end
+
+    def on_v2_core_account_created(&callback)
+      register("v2.core.account.created", &callback)
+    end
+
+    def on_v2_core_account_updated(&callback)
+      register("v2.core.account.updated", &callback)
+    end
+
+    def on_v2_core_account_including_configuration_customer_capability_status_updated(&callback)
+      register("v2.core.account[configuration.customer].capability_status_updated", &callback)
+    end
+
+    def on_v2_core_account_including_configuration_customer_updated(&callback)
+      register("v2.core.account[configuration.customer].updated", &callback)
+    end
+
+    def on_v2_core_account_including_configuration_merchant_capability_status_updated(&callback)
+      register("v2.core.account[configuration.merchant].capability_status_updated", &callback)
+    end
+
+    def on_v2_core_account_including_configuration_merchant_updated(&callback)
+      register("v2.core.account[configuration.merchant].updated", &callback)
+    end
+
+    def on_v2_core_account_including_configuration_recipient_capability_status_updated(&callback)
+      register("v2.core.account[configuration.recipient].capability_status_updated", &callback)
+    end
+
+    def on_v2_core_account_including_configuration_recipient_updated(&callback)
+      register("v2.core.account[configuration.recipient].updated", &callback)
+    end
+
+    def on_v2_core_account_including_defaults_updated(&callback)
+      register("v2.core.account[defaults].updated", &callback)
+    end
+
+    def on_v2_core_account_including_future_requirements_updated(&callback)
+      register("v2.core.account[future_requirements].updated", &callback)
+    end
+
+    def on_v2_core_account_including_identity_updated(&callback)
+      register("v2.core.account[identity].updated", &callback)
+    end
+
+    def on_v2_core_account_including_requirements_updated(&callback)
+      register("v2.core.account[requirements].updated", &callback)
+    end
+
+    def on_v2_core_account_link_returned(&callback)
+      register("v2.core.account_link.returned", &callback)
+    end
+
+    def on_v2_core_account_person_created(&callback)
+      register("v2.core.account_person.created", &callback)
+    end
+
+    def on_v2_core_account_person_deleted(&callback)
+      register("v2.core.account_person.deleted", &callback)
+    end
+
+    def on_v2_core_account_person_updated(&callback)
+      register("v2.core.account_person.updated", &callback)
+    end
+
+    def on_v2_core_event_destination_ping(&callback)
+      register("v2.core.event_destination.ping", &callback)
+    end
+
+    def on_v2_money_management_adjustment_created(&callback)
+      register("v2.money_management.adjustment.created", &callback)
+    end
+
+    def on_v2_money_management_financial_account_created(&callback)
+      register("v2.money_management.financial_account.created", &callback)
+    end
+
+    def on_v2_money_management_financial_account_updated(&callback)
+      register("v2.money_management.financial_account.updated", &callback)
+    end
+
+    def on_v2_money_management_financial_address_activated(&callback)
+      register("v2.money_management.financial_address.activated", &callback)
+    end
+
+    def on_v2_money_management_financial_address_failed(&callback)
+      register("v2.money_management.financial_address.failed", &callback)
+    end
+
+    def on_v2_money_management_inbound_transfer_available(&callback)
+      register("v2.money_management.inbound_transfer.available", &callback)
+    end
+
+    def on_v2_money_management_inbound_transfer_bank_debit_failed(&callback)
+      register("v2.money_management.inbound_transfer.bank_debit_failed", &callback)
+    end
+
+    def on_v2_money_management_inbound_transfer_bank_debit_processing(&callback)
+      register("v2.money_management.inbound_transfer.bank_debit_processing", &callback)
+    end
+
+    def on_v2_money_management_inbound_transfer_bank_debit_queued(&callback)
+      register("v2.money_management.inbound_transfer.bank_debit_queued", &callback)
+    end
+
+    def on_v2_money_management_inbound_transfer_bank_debit_returned(&callback)
+      register("v2.money_management.inbound_transfer.bank_debit_returned", &callback)
+    end
+
+    def on_v2_money_management_inbound_transfer_bank_debit_succeeded(&callback)
+      register("v2.money_management.inbound_transfer.bank_debit_succeeded", &callback)
+    end
+
+    def on_v2_money_management_outbound_payment_canceled(&callback)
+      register("v2.money_management.outbound_payment.canceled", &callback)
+    end
+
+    def on_v2_money_management_outbound_payment_created(&callback)
+      register("v2.money_management.outbound_payment.created", &callback)
+    end
+
+    def on_v2_money_management_outbound_payment_failed(&callback)
+      register("v2.money_management.outbound_payment.failed", &callback)
+    end
+
+    def on_v2_money_management_outbound_payment_posted(&callback)
+      register("v2.money_management.outbound_payment.posted", &callback)
+    end
+
+    def on_v2_money_management_outbound_payment_returned(&callback)
+      register("v2.money_management.outbound_payment.returned", &callback)
+    end
+
+    def on_v2_money_management_outbound_payment_under_review(&callback)
+      register("v2.money_management.outbound_payment.under_review", &callback)
+    end
+
+    def on_v2_money_management_outbound_payment_updated(&callback)
+      register("v2.money_management.outbound_payment.updated", &callback)
+    end
+
+    def on_v2_money_management_payout_intent_canceled(&callback)
+      register("v2.money_management.payout_intent.canceled", &callback)
+    end
+
+    def on_v2_money_management_payout_intent_created(&callback)
+      register("v2.money_management.payout_intent.created", &callback)
+    end
+
+    def on_v2_money_management_payout_intent_pending(&callback)
+      register("v2.money_management.payout_intent.pending", &callback)
+    end
+
+    def on_v2_money_management_payout_intent_posted(&callback)
+      register("v2.money_management.payout_intent.posted", &callback)
+    end
+
+    def on_v2_money_management_payout_intent_processing(&callback)
+      register("v2.money_management.payout_intent.processing", &callback)
+    end
+
+    def on_v2_money_management_payout_intent_requires_action(&callback)
+      register("v2.money_management.payout_intent.requires_action", &callback)
+    end
+
+    def on_v2_money_management_payout_intent_updated(&callback)
+      register("v2.money_management.payout_intent.updated", &callback)
+    end
+
+    def on_v2_money_management_payout_method_created(&callback)
+      register("v2.money_management.payout_method.created", &callback)
+    end
+
+    def on_v2_money_management_payout_method_updated(&callback)
+      register("v2.money_management.payout_method.updated", &callback)
+    end
+
+    def on_v2_money_management_received_credit_available(&callback)
+      register("v2.money_management.received_credit.available", &callback)
+    end
+
+    def on_v2_money_management_received_credit_failed(&callback)
+      register("v2.money_management.received_credit.failed", &callback)
+    end
+
+    def on_v2_money_management_received_credit_returned(&callback)
+      register("v2.money_management.received_credit.returned", &callback)
+    end
+
+    def on_v2_money_management_received_credit_succeeded(&callback)
+      register("v2.money_management.received_credit.succeeded", &callback)
+    end
+
+    def on_v2_money_management_recipient_verification_created(&callback)
+      register("v2.money_management.recipient_verification.created", &callback)
+    end
+
+    def on_v2_money_management_recipient_verification_updated(&callback)
+      register("v2.money_management.recipient_verification.updated", &callback)
+    end
+
+    def on_v2_money_management_transaction_created(&callback)
+      register("v2.money_management.transaction.created", &callback)
+    end
+
+    def on_v2_money_management_transaction_updated(&callback)
+      register("v2.money_management.transaction.updated", &callback)
+    end
+    # event-handler-methods: The end of the section generated from our OpenAPI spec
+  end
+
+  # Verifies incoming webhook signatures before routing events to the callbacks
+  # registered on it. This is the handler you want unless events reach you
+  # through a channel that has already authenticated them.
+  class StripeEventNotificationHandler < StripeEventNotificationHandlerBase
+    def initialize(client, webhook_secret, &fallback_callback)
+      super(client, &fallback_callback)
+
+      raise ArgumentError, "webhook_secret must be a non-empty string" if Util.webhook_secret_blank?(webhook_secret)
+
+      @webhook_secret = webhook_secret
+    end
+
+    def self.without_verification(client, &fallback_callback)
+      StripeEventNotificationHandlerWithoutVerification.send(:new, client, &fallback_callback)
+    end
+
+    def handle(webhook_body, sig_header)
+      # set before parsing, so that even a failed parse locks out registration.
+      # we're ok with this not being a thread-safe write since registering
+      # handlers should happen synchronously on startup before any multi-threaded reads happen
+      @has_handled_events = true
+
+      dispatch(@client.parse_event_notification(
+                 webhook_body,
+                 sig_header,
+                 @webhook_secret
+               ))
+    end
+  end
+
+  # A variant of StripeEventNotificationHandler that parses events without verifying webhook signatures. Intended for pre-authenticated channels like AWS EventBridge, Azure Event Grid, or your own pre-authenticated queuing system.
+  #
+  # Prefer `StripeEventNotificationHandler#without_verification()` or `client.notification_handler_without_verification()` instead of constructing it directly.
+  class StripeEventNotificationHandlerWithoutVerification < StripeEventNotificationHandlerBase
+    # Construct through the factories so that skipping signature verification is
+    # always an explicit choice.
+    private_class_method :new
+
+    def handle(webhook_body)
+      @has_handled_events = true
+
+      dispatch(@client.parse_event_notification_without_verification(webhook_body))
+    end
+  end
+end

@@ -4,3 +4,4 @@
 vendor/bundle
 node_modules/
 __pycache__/
+api/sorbet/rbi/gems/
