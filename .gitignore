@@ -1,0 +1,6 @@
+.env
+*.env
+.bundle/
+vendor/bundle
+node_modules/
+__pycache__/
