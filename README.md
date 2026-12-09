@@ -29,13 +29,9 @@ Stripe (sandbox) --webhook--> Ruby/Sinatra API (signature check)
 
 | | |
 |---|---|
-| Review queue | ![pending](docs/screenshots/01-dashboard-pending.png) |
 | After approving a ring | ![approved](docs/screenshots/02-dashboard-approved.png) |
 | IP added to the Radar list by the API | ![radar](docs/screenshots/03-radar-list.png) |
-| Engine verdicts as a ring grows | ![verdicts](docs/screenshots/04-engine-verdicts.png) |
-| Signed webhooks accepted | ![webhooks](docs/screenshots/05-webhooks-200.png) |
 | Benchmark | ![benchmark](docs/screenshots/06-benchmark.png) |
-| Tests | ![tests](docs/screenshots/07-tests.png) |
 
 ## Benchmark (Kaggle Fraud_Data.csv, 151,112 transactions, 9.365% fraud)
 
