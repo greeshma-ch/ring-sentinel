@@ -1,5 +1,6 @@
 # typed: false
-require "dotenv/load"
+require "dotenv"
+Dotenv.overload
 require "sinatra/base"
 require "stripe"
 require "rdkafka"
@@ -24,7 +25,9 @@ class App < Sinatra::Base
         request.env["HTTP_STRIPE_SIGNATURE"],
         ENV.fetch("STRIPE_WEBHOOK_SECRET")
       )
-    rescue JSON::ParserError, Stripe::SignatureVerificationError
+    rescue JSON::ParserError, Stripe::SignatureVerificationError => e
+      warn "webhook rejected: #{e.class}: #{e.message}"
+      warn "debug: secret_len=#{ENV.fetch("STRIPE_WEBHOOK_SECRET", "").length} secret_tail=#{ENV.fetch("STRIPE_WEBHOOK_SECRET", "")[-4..]} sig_header_len=#{request.env["HTTP_STRIPE_SIGNATURE"].to_s.length} body_bytes=#{payload.bytesize}"
       halt 400
     end
 

@@ -126,7 +126,11 @@ class EntityGraph:
         density = (2 * e / (n * (n - 1))) if n > 1 else 0.0
         avg_w = (self._weight_sum.get(root, 0) / e) if e else 0.0
         accts = [self.accounts[m] for m in members]
-        shared = {t: sum(1 for v, s in self._index[t].items() if len(s & members) >= 2) for t in ID_TYPES}
+        shared_ids = {
+            t: sorted({val for m in members for val in self.accounts[m].ids[t]
+                       if len(self._index[t][val] & members) >= 2})
+            for t in ID_TYPES
+        }
         return {
             "cluster_id": root,
             "size": n,
@@ -134,7 +138,8 @@ class EntityGraph:
             "avg_shared_types": round(avg_w, 2),
             "risk_score": label_free_score(n, density, avg_w),
             "accounts": sorted(members),
-            "shared_identifier_counts": shared,
+            "shared_identifier_counts": {t: len(v) for t, v in shared_ids.items()},
+            "shared_identifiers": shared_ids,
             "transactions": sum(a.txns for a in accts),
             "amount_minor": sum(a.amount_minor for a in accts),
         }
