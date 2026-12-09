@@ -1,14 +1,40 @@
-# Ring Sentinel for Stripe
+# Ring Sentinel
 
 Detects coordinated abuse rings across Stripe payments and lets a human block them in Radar.
 
-**Status:** working end to end in a Stripe sandbox (see "What is and isn't built"). Benchmark origin: [abuse-ring-sentinel](https://github.com/greeshma-ch/abuse-ring-sentinel).
+**Status:** working end to end in a Stripe sandbox (see "What is and isn't built"). Independent project, not affiliated with or endorsed by Stripe. It is a streaming rewrite of an earlier, separate project (see "Lineage").
 
-## The gap I'm testing
+## Why this problem
 
-Radar scores payments one at a time. Coordinated abuse (card-testing rings, accounts farming refunds or disputes) is structure *across* payments: many accounts sharing a device and an IP. Ring Sentinel links accounts that share at least two identifier types, scores each cluster, and puts it in a review queue.
+A fraud ring is a graph problem hiding inside per-payment data. Radar scores payments one at a time, but abuse that is coordinated across accounts (many accounts sharing a device and an IP, for example) only becomes visible when you look across payments. I wanted to see whether that cross-payment view could be rebuilt on a real payments platform's own primitives and handed to a human reviewer, instead of staying a notebook exercise on a static dataset.
+
+I already had a working ring-detection engine from an earlier project (below), which made this a concrete test: does the idea survive contact with a live event stream?
 
 I inferred this gap from how Radar behaves publicly. **I have not validated it with real merchants**, and Radar may cover parts of it better than I assume.
+
+## Lineage: a separate earlier project
+
+This is a rewrite, not a continuation. The original, [abuse-ring-sentinel](https://github.com/greeshma-ch/abuse-ring-sentinel), was built for the **Razorpay Buildathon** (AI Risk Manager track, abuse-ring loss class). It is a batch pipeline run from the terminal: classical graph analysis (connected components, density, centrality) on a Kaggle dataset, with an explanation layer and an audit file. It stays in its own repository, unchanged.
+
+This project keeps the detection idea and rebuilds everything around it for a payments-API setting: signed-webhook ingestion, Kafka, an incremental graph, a review dashboard, and enforcement through Radar. While porting it I also removed the fraud-label term from the score (see Benchmark).
+
+## What Stripe's developer platform made easier
+
+Each of these I observed in the sandbox:
+
+- **Signed webhooks with stable event IDs.** Forged requests are rejected by signature verification, and event IDs make deduplication and replay straightforward.
+- **Metadata flows from the PaymentIntent to the charge.** Attaching device, IP and account at payment creation means those identifiers arrive on the `charge.succeeded` event with no extra lookup.
+- **Fingerprint and Radar outcome on the same event.** The card fingerprint, `outcome.risk_score` and `risk_level` arrive with the charge.
+- **Radar value lists with a REST API.** A detection becomes an action with one idempotent call, and the list is the enforcement surface.
+- **Idempotency keys.** A retried approval cannot write the same item twice.
+- **Sandbox plus the CLI.** `stripe listen` forwards real signed events to localhost, so the whole loop could be tested safely end to end.
+
+What was harder or limited:
+
+- The CLI's built-in `payment_intent` trigger failed on the current API version, so the simulator creates real PaymentIntents instead.
+- I lost time to signing-secret mismatches between the CLI and my app; `sim/dev_listen.sh` now copies the running listener's secret into `.env`.
+- Radar learns IPs from the browser, so server-side sandbox payments never match an IP rule.
+- Sandbox test cards share one fingerprint, so detection runs on device, IP and email.
 
 ## How it works
 
@@ -43,7 +69,7 @@ At risk threshold 60:
 
 ### A leakage I found in my own earlier version
 
-My original [abuse-ring-sentinel](https://github.com/greeshma-ch/abuse-ring-sentinel) score included a `fraud_rate` term computed from labels. Its threshold of 90 effectively required clusters to be at least ~87% fraud, so part of the reported lift was built in. I removed the label term and re-measured: lift stayed at **9.8x** (previously 9.9x), so the structural rule carries the signal.
+The score in my earlier, separate project ([abuse-ring-sentinel](https://github.com/greeshma-ch/abuse-ring-sentinel), built for the Razorpay Buildathon) included a `fraud_rate` term computed from labels. Its threshold of 90 effectively required clusters to be at least ~87% fraud, so part of the reported lift was built in. I removed the label term and re-measured: lift stayed at **9.8x** (previously 9.9x), so the structural rule carries the signal.
 
 ### What the benchmark does and doesn't show
 
