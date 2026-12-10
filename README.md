@@ -140,3 +140,9 @@ Not built (roadmap): LLM-written explanations with a faithfulness check, hosted 
 - **Dependencies are unpinned** in `engine/requirements.txt`, so builds are not fully reproducible.
 - **The dashboard has no authentication** and is meant for local use only.
 - **Typing:** Sorbet covers the typed event envelope only; the Sinatra webhook app is untyped.
+
+## Design notes: why Python and Ruby
+
+The detection engine, benchmark and review API are Python: that is where the graph and data tooling lives, and the engine began as an earlier Python project. The webhook edge is Ruby (Sinatra, with a Sorbet-typed event envelope) because it is a thin, security-sensitive boundary where Stripe's first-party SDK fits well, and because I chose to align with the stack Stripe is publicly known to use. The cost is two runtimes and a more involved Docker build. The two sides share only a language-neutral contract (Kafka topics carrying JSON), so either could be replaced.
+
+The webhook endpoint has request-level specs (valid signature, wrong secret, missing header, stale timestamp, malformed body, Kafka failure), but the Ruby side is still the part I am least experienced in and would most want reviewed.
