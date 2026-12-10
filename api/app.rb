@@ -28,7 +28,6 @@ class App < Sinatra::Base
       )
     rescue JSON::ParserError, Stripe::SignatureVerificationError => e
       warn "webhook rejected: #{e.class}: #{e.message}"
-      warn "debug: secret_len=#{ENV.fetch("STRIPE_WEBHOOK_SECRET", "").length} secret_tail=#{ENV.fetch("STRIPE_WEBHOOK_SECRET", "")[-4..]} sig_header_len=#{request.env["HTTP_STRIPE_SIGNATURE"].to_s.length} body_bytes=#{payload.bytesize}"
       halt 400
     end
 

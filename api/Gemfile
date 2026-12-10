@@ -14,3 +14,6 @@ gem "sorbet-runtime", "~> 0.6.13681"
 
 gem "sorbet", "~> 0.6.13681", group: :development
 gem "tapioca", "~> 0.19.2", group: :development
+
+gem "rspec", "~> 3.13", group: :test
+gem "rack-test", "~> 2.3", group: :test
