@@ -103,3 +103,11 @@ def test_add_ips_handles_added_duplicate_and_error():
     assert [r["result"] for r in res] == ["added", "already_present", "error"]
     assert http.sent[0]["headers"]["Idempotency-Key"] == "p-1.1.1.1"
     assert http.sent[0]["data"] == {"value_list": "rsl_x", "value": "1.1.1.1"}
+
+
+def test_add_ips_reports_replayed_old_item_as_already_present():
+    import time
+    http = FakeHttp([FakeResp(200, {"id": "rsli_old", "created": int(time.time()) - 86000}),
+                     FakeResp(200, {"id": "rsli_new", "created": int(time.time())})])
+    res = add_ips(["1.1.1.1", "2.2.2.2"], "rsl_x", "sk_test_x", "p", http=http)
+    assert [r["result"] for r in res] == ["already_present", "added"]

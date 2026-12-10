@@ -2,19 +2,19 @@
 
 Detects coordinated abuse rings across Stripe payments and lets a human block them in Radar.
 
-**Status:** working end to end in a Stripe sandbox (see "What is and isn't built"). Independent project, not affiliated with or endorsed by Stripe. It is a streaming rewrite of an earlier, separate project (see "Lineage").
+**Status:** runs end to end in a Stripe sandbox with one command (`docker compose up --build`). Independent project, not affiliated with or endorsed by Stripe. It is a streaming rewrite of an earlier, separate project (see "Lineage").
 
 ## Why this problem
 
 A fraud ring is a graph problem hiding inside per-payment data. Radar scores payments one at a time, but abuse that is coordinated across accounts (many accounts sharing a device and an IP, for example) only becomes visible when you look across payments. I wanted to see whether that cross-payment view could be rebuilt on a real payments platform's own primitives and handed to a human reviewer, instead of staying a notebook exercise on a static dataset.
 
-I already had a working ring-detection engine from an earlier project (below), which made this a concrete test: does the idea survive contact with a live event stream?
+I already had a working ring-detection engine from an earlier project, which made this a concrete test: does the idea survive contact with a live event stream?
 
 I inferred this gap from how Radar behaves publicly. **I have not validated it with real merchants**, and Radar may cover parts of it better than I assume.
 
-## Lineage: a separate earlier project
+## Lineage
 
-This is a rewrite, not a continuation. The original, [abuse-ring-sentinel](https://github.com/greeshma-ch/abuse-ring-sentinel), was built for the **Razorpay Buildathon** (AI Risk Manager track, abuse-ring loss class). It is a batch pipeline run from the terminal: classical graph analysis (connected components, density, centrality) on a Kaggle dataset, with an explanation layer and an audit file. It stays in its own repository, unchanged.
+This is a rewrite, not a continuation. The earlier project, [abuse-ring-sentinel](https://github.com/greeshma-ch/abuse-ring-sentinel), is a batch pipeline run from the terminal: classical graph analysis (connected components, density, centrality) on a Kaggle dataset, with an explanation layer and an audit file. It stays in its own repository, unchanged.
 
 This project keeps the detection idea and rebuilds everything around it for a payments-API setting: signed-webhook ingestion, Kafka, an incremental graph, a review dashboard, and enforcement through Radar. While porting it I also removed the fraud-label term from the score (see Benchmark).
 
@@ -27,12 +27,11 @@ Each of these I observed in the sandbox:
 - **Fingerprint and Radar outcome on the same event.** The card fingerprint, `outcome.risk_score` and `risk_level` arrive with the charge.
 - **Radar value lists with a REST API.** A detection becomes an action with one idempotent call, and the list is the enforcement surface.
 - **Idempotency keys.** A retried approval cannot write the same item twice.
-- **Sandbox plus the CLI.** `stripe listen` forwards real signed events to localhost, so the whole loop could be tested safely end to end.
+- **Sandbox plus the CLI.** `stripe listen` forwards real signed events to the app, so the whole loop could be tested safely end to end.
 
 What was harder or limited:
 
 - The CLI's built-in `payment_intent` trigger failed on the current API version, so the simulator creates real PaymentIntents instead.
-- I lost time to signing-secret mismatches between the CLI and my app; `sim/dev_listen.sh` now copies the running listener's secret into `.env`.
 - Radar learns IPs from the browser, so server-side sandbox payments never match an IP rule.
 - Sandbox test cards share one fingerprint, so detection runs on device, IP and email.
 
@@ -55,7 +54,7 @@ Stripe (sandbox) --webhook--> Ruby/Sinatra API (signature check)
 
 | | |
 |---|---|
-| After approving a ring | ![approved](docs/screenshots/02-dashboard-approved.png) |
+| After approving a ring (one ring approved, one pending, audit line) | ![approved](docs/screenshots/02-dashboard-approved.png) |
 | IP added to the Radar list by the API | ![radar](docs/screenshots/03-radar-list.png) |
 | Benchmark | ![benchmark](docs/screenshots/06-benchmark.png) |
 
@@ -69,7 +68,7 @@ At risk threshold 60:
 
 ### A leakage I found in my own earlier version
 
-The score in my earlier, separate project ([abuse-ring-sentinel](https://github.com/greeshma-ch/abuse-ring-sentinel), built for the Razorpay Buildathon) included a `fraud_rate` term computed from labels. Its threshold of 90 effectively required clusters to be at least ~87% fraud, so part of the reported lift was built in. I removed the label term and re-measured: lift stayed at **9.8x** (previously 9.9x), so the structural rule carries the signal.
+The score in my earlier, separate project ([abuse-ring-sentinel](https://github.com/greeshma-ch/abuse-ring-sentinel)) included a `fraud_rate` term computed from labels. Its threshold of 90 effectively required clusters to be at least ~87% fraud, so part of the reported lift was built in. I removed the label term and re-measured: lift stayed at **9.8x** (previously 9.9x), so the structural rule carries the signal.
 
 ### What the benchmark does and doesn't show
 
@@ -78,38 +77,66 @@ The score in my earlier, separate project ([abuse-ring-sentinel](https://github.
 - This dataset has unusually strong device-sharing structure. It is a benchmark, not a production accuracy claim.
 - A held-out time split has not been done yet.
 
+Reproduce: place Kaggle's `Fraud_Data.csv` in `engine/data/` (not committed), then from `engine/`: `python -m benchmarks.label_free_baseline data/Fraud_Data.csv`.
+
+## Run it with one command (Docker)
+
+Prerequisites: Docker (with Compose v2), a Stripe sandbox, and Ruby 3.2+ only for the traffic simulator.
+
+1. In the Stripe Dashboard (sandbox), create a Radar value list of type IP address with alias `sentinel_ips`, and a rule: `Block if :ip_address: in @sentinel_ips`.
+2. Create `api/.env` (see `api/.env.example`) with your sandbox `STRIPE_SECRET_KEY` and `RADAR_IP_LIST_ID` (the `rsl_...` id of that list). This file is never baked into an image; it is passed to the containers at runtime.
+3. Start everything:
+
+```bash
+docker compose up --build
+```
+
+4. In another terminal, generate traffic (two simulated rings plus organic accounts):
+
+```bash
+cd api && bundle exec ruby ../sim/fire_payments.rb
+```
+
+5. Open http://127.0.0.1:8000. Within about 20 seconds the two rings appear. Approve one and check the IP in the Radar list.
+
+| Service | What it does |
+|---|---|
+| `kafka`, `kafka-init` | Single-node Kafka (KRaft); creates the four topics, with unlimited retention on the raw and canonical topics so events can be replayed |
+| `listener` | Stripe CLI container running `stripe listen`; writes its own signing secret to a shared volume |
+| `api` | Ruby/Sinatra webhook endpoint; verifies signatures and publishes to `events.raw`; reads the signing secret from the shared volume at start |
+| `engine` | Python consumer: canonicalizes events, updates the streaming graph, publishes cluster verdicts |
+| `review` | FastAPI review API and dashboard on port 8000, SQLite store, Radar enforcement |
+
+Reset to a clean slate: `docker compose down -v` (also deletes Kafka data and the dashboard database; the Radar list in Stripe is not touched).
+
+### Issues I hit running it, and the fixes
+
+| Symptom | Cause and fix |
+|---|---|
+| Listener logs `[403]` for every forwarded webhook, and the `api` log shows no `POST` lines | Sinatra's development-mode host check rejects the `Host: api:4567` header the listener sends from another container. Fix: allow the host name inside the app class, `set :host_authorization, permitted_hosts: [".localhost", "localhost", "127.0.0.1", "api"]`. Putting that line outside the class raises `NoMethodError`. |
+| `engine` or `review` exits with `ModuleNotFoundError` (`confluent_kafka`, `uvicorn`) | `engine/requirements.txt` was incomplete. Regenerate it from a working virtualenv (run from inside `engine/`) and rebuild. |
+| Webhooks start failing after the `listener` container restarts | `api` reads the listener's signing secret once at startup. Run `docker compose restart api`. |
+
 ## Testing
 
-`cd engine && pytest` runs 19 tests, including:
-- streaming clusters equal a brute-force oracle on 40 random streams, and are independent of arrival order
+`cd engine && pytest` runs the unit tests, including:
+- streaming clusters equal a brute-force oracle on random event streams, and are independent of arrival order
 - the Stripe event adapter, duplicate and malformed event handling (dead-letter topic)
-- enforcement: added / already-present / error handling, no double-enforcement, append-only audit
+- enforcement result handling, no double-enforcement on a repeated approval, append-only audit
 
 ## What is and isn't built
 
-Built: signed-webhook ingestion, Kafka pipeline, streaming detection, review dashboard, Radar list enforcement, audit log, Stripe-sandbox traffic simulator.
+Built: signed-webhook ingestion, Kafka pipeline, streaming detection, review dashboard, Radar list enforcement, audit log, Stripe-sandbox traffic simulator, one-command Docker stack.
 
-Not built (roadmap): LLM-written explanations with a faithfulness check, one-command `docker compose` demo, hosted deployment, Postgres (SQLite is used), card-testing circuit breaker, React dashboard.
+Not built (roadmap): LLM-written explanations with a faithfulness check, hosted deployment, Postgres (SQLite is used), card-testing circuit breaker, React dashboard, pinned dependency versions and CI.
 
 ## Limitations
 
-- **Simulated data.** Rings in the sandbox come from my simulator (6- and 5-account rings plus organic accounts). Test cards share one fingerprint, so detection runs on device, IP and email. Simulator results are a demo, not accuracy.
+- **Simulated data.** Rings in the sandbox come from my simulator (6- and 5-account rings plus organic accounts). Simulator results are a demo, not accuracy.
 - **Radar can't see server-side IPs.** Radar learns a customer's IP from the browser (Stripe.js), so server-side sandbox payments never match an IP rule ("0 payments matched" in the screenshot). Blocking is only demonstrable through a real checkout page.
 - **Shared IPs can be innocent** (offices, mobile networks). That is why a human approves every action.
-- **Engine state is in memory.** A restart loses the graph; recovery requires replaying `events.raw`. Event deduplication is also in memory.
+- **Engine state is in memory.** A restart of the engine container loses the graph; recovery requires replaying `events.raw`. Event deduplication is also in memory.
+- **The signing secret is read once.** If the listener container restarts, restart `api`.
+- **Dependencies are unpinned** in `engine/requirements.txt`, so builds are not fully reproducible.
 - **The dashboard has no authentication** and is meant for local use only.
 - **Typing:** Sorbet covers the typed event envelope only; the Sinatra webhook app is untyped.
-
-## Run locally
-
-Prerequisites: Docker, Ruby 3.2+, Python 3.12, the Stripe CLI logged in to a sandbox.
-
-1. `cd infra && docker compose up -d`, wait ~20s, then create the topics `events.raw`, `events.canonical`, `cluster.verdicts`, `events.dlq` with `kafka-topics.sh`. Set `retention.ms=-1` on `events.raw` and `events.canonical` so replay survives.
-2. Copy `api/.env.example` to `api/.env` and fill in `STRIPE_SECRET_KEY`. Create a Radar value list of type `ip_address` with alias `sentinel_ips`, add a rule `Block if :ip_address: in @sentinel_ips`, and set `RADAR_IP_LIST_ID`.
-3. `cd api && bundle install && bundle exec puma -p 4567`
-4. `sim/dev_listen.sh` (starts `stripe listen` and writes the session signing secret into `api/.env`), then restart puma.
-5. `cd engine && python -m venv .venv && . .venv/bin/activate && pip install -r requirements.txt && python -m sentinel.consumer`
-6. In another terminal: `python -m sentinel.run_api`, then open http://127.0.0.1:8000
-7. `cd api && bundle exec ruby ../sim/fire_payments.rb` to generate traffic.
-
-Benchmark: place Kaggle's `Fraud_Data.csv` in `engine/data/` (not committed) and run `python -m benchmarks.label_free_baseline data/Fraud_Data.csv`.

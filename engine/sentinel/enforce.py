@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import os
+import time
 from typing import Any, Dict, List
 
 import requests
@@ -15,7 +16,14 @@ def add_ips(ips: List[str], list_id: str, api_key: str, idem_prefix: str, http=r
         r = http.post(URL, auth=(api_key, ""), data={"value_list": list_id, "value": ip},
                       headers={"Idempotency-Key": f"{idem_prefix}-{ip}"}, timeout=15)
         if r.status_code == 200:
-            out.append({"ip": ip, "result": "added", "item": r.json().get("id")})
+            body = r.json()
+            created = body.get("created")
+            # Stripe replays the saved response when an idempotency key is reused (for about 24h).
+            # An item created well before this request means nothing new was written.
+            if isinstance(created, (int, float)) and time.time() - created > 120:
+                out.append({"ip": ip, "result": "already_present", "item": body.get("id")})
+            else:
+                out.append({"ip": ip, "result": "added", "item": body.get("id")})
             continue
         try:
             err = r.json().get("error", {})

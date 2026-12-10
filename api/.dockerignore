@@ -1,0 +1,7 @@
+.env
+.env.*
+.bundle
+vendor
+log
+tmp
+sorbet

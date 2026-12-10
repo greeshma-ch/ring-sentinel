@@ -7,6 +7,7 @@ require "rdkafka"
 require "json"
 
 class App < Sinatra::Base
+  set :host_authorization, permitted_hosts: [".localhost", "localhost", "127.0.0.1", "api"]
   PRODUCER = Rdkafka::Config.new(
     :"bootstrap.servers" => ENV.fetch("KAFKA_BROKERS", "localhost:9092"),
     :"enable.idempotence" => true,
