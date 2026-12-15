@@ -52,6 +52,7 @@ class Processor:
         root = self.graph.ingest(ev.account_id, device=ev.device_id, ip=ev.client_ip,
                                  email=ev.email, amount_minor=ev.amount_minor, at=ev.occurred_at)
         v = self.graph.verdict(root)
+        v["threshold"] = self.threshold
         if v["size"] >= self.min_size and v["risk_score"] >= self.threshold:
             sig = (v["size"], v["risk_score"])
             if self._last.get(v["cluster_id"]) != sig:

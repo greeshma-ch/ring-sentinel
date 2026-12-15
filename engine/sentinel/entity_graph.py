@@ -131,6 +131,9 @@ class EntityGraph:
                        if len(self._index[t][val] & members) >= 2})
             for t in ID_TYPES
         }
+        firsts = [a.first_seen for a in accts if a.first_seen]
+        lasts = [a.last_seen for a in accts if a.last_seen]
+        span = (max(lasts) - min(firsts)).total_seconds() if firsts and lasts else None
         return {
             "cluster_id": root,
             "size": n,
@@ -142,6 +145,15 @@ class EntityGraph:
             "shared_identifiers": shared_ids,
             "transactions": sum(a.txns for a in accts),
             "amount_minor": sum(a.amount_minor for a in accts),
+            "span_seconds": span,
+            "members": [
+                {"account": m, "payments": self.accounts[m].txns,
+                 "amount_minor": self.accounts[m].amount_minor,
+                 "devices": sorted(self.accounts[m].ids["device"]),
+                 "ips": sorted(self.accounts[m].ids["ip"]),
+                 "emails": len(self.accounts[m].ids["email"])}
+                for m in sorted(members)
+            ],
         }
 
     def flagged(self, threshold: float = RISK_THRESHOLD, min_size: int = MIN_CLUSTER_SIZE) -> List[dict]:

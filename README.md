@@ -57,6 +57,7 @@ Stripe (sandbox) --webhook--> Ruby/Sinatra API (signature check)
 | After approving a ring (one ring approved, one pending, audit line) | ![approved](docs/screenshots/02-dashboard-approved.png) |
 | IP added to the Radar list by the API | ![radar](docs/screenshots/03-radar-list.png) |
 | Benchmark | ![benchmark](docs/screenshots/06-benchmark.png) |
+| Why flagged panel, bottom: numbered facts, members, what approving changes | ![evidence](docs/screenshots/09-evidence-facts.png) |
 
 ## Benchmark (Kaggle Fraud_Data.csv, 151,112 transactions, 9.365% fraud)
 
@@ -117,6 +118,16 @@ Reset to a clean slate: `docker compose down -v` (also deletes Kafka data and th
 | `engine` or `review` exits with `ModuleNotFoundError` (`confluent_kafka`, `uvicorn`) | `engine/requirements.txt` was incomplete. Regenerate it from a working virtualenv (run from inside `engine/`) and rebuild. |
 | Webhooks start failing after the `listener` container restarts | `api` reads the listener's signing secret once at startup. Run `docker compose restart api`. |
 
+## AI summaries and the evidence panel
+
+Each flagged cluster has a **Why flagged** panel that slides open under its card. Everything a reviewer needs to check the call is computed deterministically, with no model involved: how the group was linked, an exact score breakdown (group size, link density and shared identifiers, adding up to the score), numbered facts F1 to F11 with how each is computed, a member table, and what approving will change in Radar.
+
+On top of that, a model (Gemini or Groq, chosen by environment variables) writes a short summary. It sees only the numbered, anonymous facts, never account ids, IPs or emails, and must tag every sentence with the facts it used. The summary is shown only if every sentence cites known facts, every number matches a fact cited in the same sentence, and it contains no identifier, recommendation or accusation. Otherwise the panel shows a template summary that cites the same facts and says why the AI text was not used. Clicking a citation jumps to its fact. The model explains; it never decides or enforces.
+
+What testing showed: two failure modes appeared with a real model. Its reasoning leaked into the answer, and in another run the answer was cut off at the token limit. The validator rejected both and the panel fell back to the template. I fixed them by hiding the model's reasoning, raising the token budget and dropping an unfinished last sentence.
+
+Limits: the check cannot catch misleading wording that uses correct numbers, and I have not measured how often a model passes it. The score measures how large and tightly linked a group is; on the Kaggle benchmark a higher score did not mean noticeably higher precision.
+
 ## Testing
 
 `cd engine && pytest` runs the unit tests, including:
@@ -128,7 +139,7 @@ Reset to a clean slate: `docker compose down -v` (also deletes Kafka data and th
 
 Built: signed-webhook ingestion, Kafka pipeline, streaming detection, review dashboard, Radar list enforcement, audit log, Stripe-sandbox traffic simulator, one-command Docker stack.
 
-Not built (roadmap): LLM-written explanations with a faithfulness check, hosted deployment, Postgres (SQLite is used), card-testing circuit breaker, React dashboard, pinned dependency versions and CI.
+Not built (roadmap): hosted deployment, Postgres (SQLite is used), card-testing circuit breaker, React dashboard, pinned dependency versions and CI.
 
 ## Limitations
 
