@@ -52,12 +52,22 @@ Stripe (sandbox) --webhook--> Ruby/Sinatra API (signature check)
 
 ## Screenshots
 
-| | |
-|---|---|
-| After approving a ring (one ring approved, one pending, audit line) | ![approved](docs/screenshots/02-dashboard-approved.png) |
-| IP added to the Radar list by the API | ![radar](docs/screenshots/03-radar-list.png) |
-| Benchmark | ![benchmark](docs/screenshots/06-benchmark.png) |
-| Why flagged panel, bottom: numbered facts, members, what approving changes | ![evidence](docs/screenshots/09-evidence-facts.png) |
+**After approving a ring (one ring approved, one pending, audit line)**
+
+![approved](docs/screenshots/02-dashboard-approved.png)
+
+**IP added to the Radar list by the API**
+
+![radar](docs/screenshots/03-radar-list.png)
+
+**Benchmark**
+
+![benchmark](docs/screenshots/06-benchmark.png)
+
+**Why flagged panel, bottom: numbered facts, members, what approving changes**
+
+![evidence](docs/screenshots/09-evidence-facts.png)
+
 
 ## Benchmark (Kaggle Fraud_Data.csv, 151,112 transactions, 9.365% fraud)
 
