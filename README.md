@@ -64,6 +64,10 @@ Stripe (sandbox) --webhook--> Ruby/Sinatra API (signature check)
 
 ![benchmark](docs/screenshots/06-benchmark.png)
 
+**Why flagged panel, top: cited AI summary, how it was caught, score breakdown**
+
+![evidence](docs/screenshots/08-evidence-summary.png)
+
 **Why flagged panel, bottom: numbered facts, members, what approving changes**
 
 ![evidence](docs/screenshots/09-evidence-facts.png)
