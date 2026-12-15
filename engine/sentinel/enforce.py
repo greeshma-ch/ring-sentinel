@@ -29,7 +29,7 @@ def add_ips(ips: List[str], list_id: str, api_key: str, idem_prefix: str, http=r
             err = r.json().get("error", {})
         except Exception:
             err = {}
-        if err.get("code") == "resource_already_exists":
+        if err.get("code") == "resource_already_exists" or "already exists" in str(err.get("message", "")).lower():
             out.append({"ip": ip, "result": "already_present"})
         else:
             out.append({"ip": ip, "result": "error", "status": r.status_code,

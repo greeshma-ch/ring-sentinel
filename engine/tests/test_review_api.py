@@ -111,3 +111,11 @@ def test_add_ips_reports_replayed_old_item_as_already_present():
                      FakeResp(200, {"id": "rsli_new", "created": int(time.time())})])
     res = add_ips(["1.1.1.1", "2.2.2.2"], "rsl_x", "sk_test_x", "p", http=http)
     assert [r["result"] for r in res] == ["already_present", "added"]
+
+
+def test_stripes_real_duplicate_message_counts_as_already_present():
+    msg = "This item already exists in this case-insensitive list."
+    http = FakeHttp([FakeResp(400, {"error": {"message": msg}}),
+                     FakeResp(400, {"error": {"message": "Invalid value list"}})])
+    res = add_ips(["198.51.100.8", "2.2.2.2"], "rsl_x", "sk_test_x", "p", http=http)
+    assert [r["result"] for r in res] == ["already_present", "error"]
