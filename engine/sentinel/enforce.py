@@ -5,6 +5,8 @@ import os
 import time
 from typing import Any, Dict, List
 
+import uuid
+
 import requests
 
 URL = "https://api.stripe.com/v1/radar/value_list_items"
@@ -46,6 +48,6 @@ def default_enforcer():
             return []
         if not list_id or not api_key:
             return [{"ip": ip, "result": "error", "message": "RADAR_IP_LIST_ID / STRIPE_SECRET_KEY not set"} for ip in ips]
-        return add_ips(ips, list_id, api_key, f"sentinel-{cluster_key}")
+        return add_ips(ips, list_id, api_key, f"sentinel-{cluster_key}-{uuid.uuid4().hex[:12]}")
 
     return enforce

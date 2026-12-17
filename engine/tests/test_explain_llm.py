@@ -295,3 +295,12 @@ def test_token_budget_defaults_and_override(monkeypatch):
     monkeypatch.setenv("LLM_MAX_TOKENS", "6000")
     m.groq_llm("k")("p")
     assert seen["body"]["max_completion_tokens"] == 6000
+
+
+def test_template_fallbacks_are_not_cached_so_the_next_open_can_get_an_ai_answer(tmp_path):
+    answers = iter(["There were 9 payments.", GOOD])      # first answer is rejected by the validator
+    client = make_client(tmp_path, llm=lambda prompt: next(answers))
+    key = V["cluster_id"]
+    first = client.post(f"/api/clusters/{key}/explain").json()
+    second = client.post(f"/api/clusters/{key}/explain").json()
+    assert first["source"] == "template" and second["source"] == "llm"

@@ -52,26 +52,25 @@ Stripe (sandbox) --webhook--> Ruby/Sinatra API (signature check)
 
 ## Screenshots
 
-**After approving a ring (one ring approved, one pending, audit line)**
+**After approving a ring: one ring approved, one pending, with the audit-log line**
 
 ![approved](docs/screenshots/02-dashboard-approved.png)
 
-**IP added to the Radar list by the API**
+**The shared IP added to the Radar list by the API**
 
-![radar](docs/screenshots/03-radar-list.png)
+![radar list](docs/screenshots/03-radar-list.png)
 
-**Benchmark**
+**Label-free benchmark on Kaggle Fraud_Data.csv**
 
 ![benchmark](docs/screenshots/06-benchmark.png)
 
 **Why flagged panel, top: cited AI summary, how it was caught, score breakdown**
 
-![evidence](docs/screenshots/08-evidence-summary.png)
+![evidence summary](docs/screenshots/08-evidence-summary.png)
 
 **Why flagged panel, bottom: numbered facts, members, what approving changes**
 
-![evidence](docs/screenshots/09-evidence-facts.png)
-
+![evidence facts](docs/screenshots/09-evidence-facts.png)
 
 ## Benchmark (Kaggle Fraud_Data.csv, 151,112 transactions, 9.365% fraud)
 
@@ -131,6 +130,8 @@ Reset to a clean slate: `docker compose down -v` (also deletes Kafka data and th
 | Listener logs `[403]` for every forwarded webhook, and the `api` log shows no `POST` lines | Sinatra's development-mode host check rejects the `Host: api:4567` header the listener sends from another container. Fix: allow the host name inside the app class, `set :host_authorization, permitted_hosts: [".localhost", "localhost", "127.0.0.1", "api"]`. Putting that line outside the class raises `NoMethodError`. |
 | `engine` or `review` exits with `ModuleNotFoundError` (`confluent_kafka`, `uvicorn`) | `engine/requirements.txt` was incomplete. Regenerate it from a working virtualenv (run from inside `engine/`) and rebuild. |
 | Webhooks start failing after the `listener` container restarts | `api` reads the listener's signing secret once at startup. Run `docker compose restart api`. |
+| Approving a ring does nothing in Radar after you delete its IP from the list | Stripe saves the response to the first request for an idempotency key and replays it for at least 24 hours. My approval key was the same every time, so Stripe replayed an old "already exists" answer. Each approval now sends a fresh random key. |
+| The AI summary keeps showing the template | A validator-rejected answer had been cached per cluster version, so the model was never called again. Only validated AI answers are cached now, and reopening the panel retries. |
 
 ## AI summaries and the evidence panel
 

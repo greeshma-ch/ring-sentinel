@@ -119,3 +119,15 @@ def test_stripes_real_duplicate_message_counts_as_already_present():
                      FakeResp(400, {"error": {"message": "Invalid value list"}})])
     res = add_ips(["198.51.100.8", "2.2.2.2"], "rsl_x", "sk_test_x", "p", http=http)
     assert [r["result"] for r in res] == ["already_present", "error"]
+
+
+def test_each_approval_uses_a_fresh_idempotency_key(monkeypatch):
+    from sentinel import enforce
+    seen = []
+    monkeypatch.setenv("RADAR_IP_LIST_ID", "rsl_x")
+    monkeypatch.setenv("STRIPE_SECRET_KEY", "sk_test_x")
+    monkeypatch.setattr(enforce, "add_ips", lambda ips, lid, key, prefix, **k: seen.append(prefix) or [])
+    f = enforce.default_enforcer()
+    f("c1", ["1.1.1.1"])
+    f("c1", ["1.1.1.1"])
+    assert len(seen) == 2 and seen[0] != seen[1] and all(p.startswith("sentinel-c1-") for p in seen)

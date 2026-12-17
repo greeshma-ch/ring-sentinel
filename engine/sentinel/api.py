@@ -66,8 +66,7 @@ def create_app(db_path: str, enforcer: Enforcer, start_sink: bool = False, llm: 
         if cached:
             return {**cached, "citations": sorted(set(re.findall(r"\[(F\d+)\]", cached["text"])))}
         exp = llm_explain(v, llm, template_narrative)
-        transient = any(r.startswith("LLM error") or r == "no LLM configured" for r in exp["reasons"])
-        if transient:
+        if exp["source"] != "llm":  # cache only validated AI answers; a fallback can always be retried
             out = {**exp, "model": model_name() if llm else "none"}
         else:
             explain_store.save(conn, key, sig, exp, model_name() if llm else "none")
@@ -207,7 +206,7 @@ async function toggle(card,k){
   const enc=encodeURIComponent(k);
   if(!st.ev[k]){try{st.ev[k]=await (await fetch(`/api/clusters/${enc}/evidence`)).json();}catch(e){st.ev[k]=null}}
   body.innerHTML=bodyHTML(k);
-  if(!st.nar[k]){try{st.nar[k]=await (await fetch(`/api/clusters/${enc}/explain`,{method:'POST'})).json();}catch(e){st.nar[k]=null}}
+  if(!st.nar[k]||st.nar[k].source!=='llm'){try{st.nar[k]=await (await fetch(`/api/clusters/${enc}/explain`,{method:'POST'})).json();}catch(e){st.nar[k]=null}}
   if(st.open.has(k)) body.innerHTML=bodyHTML(k);
 }
 async function act(k,what){
