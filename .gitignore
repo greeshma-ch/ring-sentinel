@@ -8,3 +8,11 @@ api/sorbet/rbi/gems/
 .venv/
 data/
 engine/sentinel.db*
+
+# virtualenvs and caches
+venv/
+.venv/
+**/venv/
+**/.venv/
+__pycache__/
+*.pyc
