@@ -98,7 +98,7 @@ Reproduce: place Kaggle's `Fraud_Data.csv` in `engine/data/` (not committed), th
 Prerequisites: Docker (with Compose v2), a Stripe sandbox, and Ruby 3.2+ only for the traffic simulator.
 
 1. In the Stripe Dashboard (sandbox), create a Radar value list of type IP address with alias `sentinel_ips`, and a rule: `Block if :ip_address: in @sentinel_ips`.
-2. Create `api/.env` (see `api/.env.example`) with your sandbox `STRIPE_SECRET_KEY` and `RADAR_IP_LIST_ID` (the `rsl_...` id of that list). This file is never baked into an image; it is passed to the containers at runtime.
+2. Create `api/.env` (see `api/.env.example`) with your sandbox `STRIPE_SECRET_KEY` and `RADAR_IP_LIST_ID` (the `rsl_...` id of that list). This file is never baked into an image; it is passed to the containers at runtime. For AI summaries, also set `GEMINI_API_KEY` or `GROQ_API_KEY` (optional; without one, the Why flagged panel shows the cited template summary).
 3. Start everything:
 
 ```bash
