@@ -50,6 +50,29 @@ Stripe (sandbox) --webhook--> Ruby/Sinatra API (signature check)
 - **Human in the loop:** nothing is blocked automatically. Approving a cluster writes its shared IPs to a Radar value list through the REST API (with idempotency keys). Failures leave the cluster pending and are logged.
 - **Audit log:** append-only, enforced by database triggers that reject updates and deletes.
 
+## Kafka and Ruby at a glance
+
+**Kafka is the backbone.** The webhook edge only has to get an event safely into the log. Everything else reads from it, so processing is decoupled from Stripe's retries and can be replayed.
+
+| Topic | Key | What it holds | Retention |
+|---|---|---|---|
+| `events.raw` | Stripe event id | Verified Stripe events exactly as received | unlimited |
+| `events.canonical` | account id | Normalized payment events | unlimited |
+| `cluster.verdicts` | cluster id | Snapshot of each flagged group as it grows | default |
+| `events.dlq` | event id | Events the engine could not parse or use | default |
+
+All four topics have 3 partitions and replication factor 1. Two consumer groups read them: `sentinel-engine` (raw events to canonical events, verdicts and dead letters) and `sentinel-api` (verdicts into the review store). Producers are idempotent, and the engine commits offsets only after processing a message (at-least-once delivery), de-duplicating by event id in memory. Limits: one broker, no replication, engine state held in memory (rebuilt by replaying `events.raw`), no schema registry.
+
+**Ruby is deliberately thin.** The Sinatra webhook edge verifies Stripe's signature (rejecting forged, unsigned, stale or malformed requests), publishes each event to `events.raw` with `acks=all` and an idempotent producer, and returns a 5xx when the publish fails so Stripe retries. Seven RSpec request specs cover those cases, and the event envelope is typed with Sorbet. The sandbox traffic simulator is Ruby too. Everything downstream of the log is Python, which is why Ruby is a small share of the code.
+
+**Kafka snapshot: topics, message counts, consumer-group lag and a real event**
+
+![Kafka snapshot: topics, message counts, consumer-group lag and a real event](docs/screenshots/10-kafka-snapshot.png)
+
+**Ruby webhook specs passing**
+
+![Ruby webhook specs passing](docs/screenshots/11-ruby-specs.png)
+
 ## Screenshots
 
 **After approving a ring: one ring approved, one pending, with the audit-log line**
